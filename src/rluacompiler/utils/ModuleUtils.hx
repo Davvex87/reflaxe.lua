@@ -33,7 +33,7 @@ class ModuleUtils
 			{
 				if (t.meta.has(":native"))
 				{
-					var expr = t.meta.extract(":native")[0].params[0].expr;
+					var expr = t.meta.extract(":native")[0]?.params[0]?.expr;
 					switch (expr)
 					{
 						case EConst(c):
