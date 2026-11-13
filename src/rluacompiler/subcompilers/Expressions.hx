@@ -269,8 +269,7 @@ class Expressions extends SubCompiler
 						var clsf = cf.get();
 						var fname = compileVarName(clsf.name, e, cf.get());
 						var code = main.compileNativeVariableCodeMetaWithAccessor(e, fname, ".");
-						if (code != null)
-							finalV = code;
+						if (code != null) finalV = code; else
 						{
 							var cls = c.get();
 							if (cls.name.endsWith("_Fields_") && clsf.isExtern)
