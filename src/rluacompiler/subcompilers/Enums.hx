@@ -20,14 +20,14 @@ class Enums extends SubCompiler
 		for (constr in constructs)
 		{
 			if (constr.args.length == 0)
-				output += '${enumType.name}.${constr.name} = setmetatable('
+				output += '${enumType.name}${main.expressionsSubCompiler.getSafeIdent(constr.name, true)} = setmetatable('
 					+ '{_index=${i++}, __name__="${constr.name}",__enum__=${enumType.name}},'
 					+ '{__tostring=function(self)return"${enumType.name}.${constr.name}"end})\n';
 			else
 			{
 				var aI:Int = 0;
 				var args:Array<String> = constr.args.map((f) -> '[${++aI}]=' + constr.args[aI - 1].name);
-				output += '${enumType.name}.${constr.name} = function(${constr.args.map((f) -> f.name).join(",")})'
+				output += '${enumType.name}${main.expressionsSubCompiler.getSafeIdent(constr.name, true)} = function(${constr.args.map((f) -> f.name).join(",")})'
 					+ 'return setmetatable('
 					+ '{_index=${i++},${args.join(",")}, __name__="${constr.name}",__enum__=${enumType.name}},'
 					+ '{__tostring=function(self)return"${enumType.name}.${constr.name}"end})end\n';

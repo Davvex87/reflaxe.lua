@@ -33,7 +33,7 @@ class Fields extends SubCompiler
 		if (expr != null)
 			output += main.expressionsSubCompiler.compileExpressionImpl(cast {
 				expr: TBinop(OpAssign, {
-					expr: TIdent('${varf.classType.name}.${main.compileVarName(varf.field.name)}'),
+					expr: TIdent('${varf.classType.name}${main.expressionsSubCompiler.getSafeIdent(varf.field.name, true)}'),
 					t: expr.t,
 					pos: expr.pos
 				}, expr),
@@ -53,7 +53,7 @@ class Fields extends SubCompiler
 		var output = "";
 		var argsStr = "";
 		var clsName = func.classType.name;
-		var funcName = func.field.name == "new" ? "__constructor" : main.compileVarName(func.field.name);
+		var funcName = func.field.name == "new" ? "__constructor" : func.field.name;
 
 		var restArgs:Array<String> = [];
 
@@ -70,7 +70,13 @@ class Fields extends SubCompiler
 			argsStr += name + (func.args.indexOf(arg) < func.args.length - 1 ? ", " : "");
 		}
 
-		output += 'function ${clsName}${isDotMethod(func) ? "." : ":"}${funcName}(${argsStr})\n\t';
+		if (main.expressionsSubCompiler.needsStringLookup(funcName))
+		{
+			var selfArgs = isDotMethod(func) ? argsStr : (argsStr.length > 0 ? 'self, $argsStr' : "self");
+			output += '${clsName}${main.expressionsSubCompiler.getSafeIdent(funcName, true)} = function(${selfArgs})\n\t';
+		}
+		else
+			output += 'function ${clsName}${isDotMethod(func) ? "." : ":"}${funcName}(${argsStr})\n\t';
 
 		var bodyCode = "";
 

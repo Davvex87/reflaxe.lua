@@ -18,6 +18,29 @@ using StringTools;
 
 class Expressions extends SubCompiler
 {
+	/**
+		Returns `ident` in a form that is always valid Lua.
+		- Plain name: `.ident` when `allowDotAccess` (field access), `ident` otherwise (table key).
+		- Reserved keyword: `["ident"]`, valid both as a field access and as a table key.
+	**/
+	public function getSafeIdent(ident:String, allowDotAccess:Bool = false):String
+	{
+		@:privateAccess
+		final reserved = main.reservedVarNameMap != null && main.reservedVarNameMap.exists(ident);
+		if (!reserved)
+		{
+			if (allowDotAccess)
+				return '.$ident';
+			else
+				return ident;
+		}
+
+		return '["$ident"]';
+	}
+
+	public function needsStringLookup(ident:String):Bool
+		return getSafeIdent(ident, false) != ident;
+
 	function isRestType(t:Type):Bool
 	{
 		if (t == null)
@@ -250,7 +273,7 @@ class Expressions extends SubCompiler
 				{
 					case FInstance(c, params, cf):
 						var field = cf.get();
-						var fname = compileVarName(field.name, e, field);
+						var fname = field.name;
 						var accessor = switch (field.kind)
 						{
 							case FMethod(_) if (!e.expr.match(TConst(TSuper)) && !field.meta.has(":luaDotMethod")):
@@ -264,23 +287,23 @@ class Expressions extends SubCompiler
 							default: ".";
 						}
 						var code = main.compileNativeVariableCodeMetaWithAccessor(e, fname, accessor);
-						if (code != null) finalV = code; else finalV = '${exprImpl(e)}${accessor}${fname}';
+						if (code != null) finalV = code; else finalV = '${exprImpl(e)}${safeFieldAccess(fname, accessor)}';
 					case FStatic(c, cf):
 						var clsf = cf.get();
-						var fname = compileVarName(clsf.name, e, cf.get());
+						var fname = clsf.name;
 						var code = main.compileNativeVariableCodeMetaWithAccessor(e, fname, ".");
 						if (code != null) finalV = code; else
 						{
 							var cls = c.get();
 							if (cls.name.endsWith("_Fields_") && clsf.isExtern)
-								finalV = fname;
+								finalV = compileVarName(fname, e, clsf);
 							else if (cls.name.length == 0)
-								finalV = fname;
+								finalV = compileVarName(fname, e, clsf);
 							else
-								finalV = '${cls.extractName()}.${fname}';
+								finalV = '${cls.extractName()}${getSafeIdent(fname, true)}';
 						}
 					case FAnon(cf):
-						var fname = compileVarName(cf.get().name, e, cf.get());
+						var fname = cf.get().name;
 						var accessor = switch (cf.get().kind)
 						{
 							case FMethod(_) if (!e.expr.match(TConst(TSuper)) && !cf.get().meta.has(":luaDotMethod")):
@@ -293,16 +316,13 @@ class Expressions extends SubCompiler
 							case FVar(_, _): ".";
 							default: ".";
 						}
-						finalV = '${exprImpl(e)}$accessor${fname}';
+						finalV = '${exprImpl(e)}${safeFieldAccess(fname, accessor)}';
 					case FDynamic(s):
-						var fname = compileVarName(s, e, null);
-						finalV = '${exprImpl(e)}.${fname}';
+						finalV = '${exprImpl(e)}${getSafeIdent(s, true)}';
 					case FClosure(c, cf):
-						var fname = compileVarName(cf.get().name, e, cf.get());
-						finalV = '${exprImpl(e)}.${fname}';
+						finalV = '${exprImpl(e)}${getSafeIdent(cf.get().name, true)}';
 					case FEnum(en, ef):
-						var fname = compileVarName(ef.name, e, null);
-						finalV = '${en.get().extractName()}.${fname}';
+						finalV = '${en.get().extractName()}${getSafeIdent(ef.name, true)}';
 				}
 				exprDepth--;
 				return finalV;
@@ -329,7 +349,8 @@ class Expressions extends SubCompiler
 
 			case TObjectDecl(fields):
 				exprDepth++;
-				var fieldStrs = fields.map(f -> '${f.name} = ${exprImpl(f.expr)}');
+				// Table keys use the bare form (`name = v`) or `["name"] = v`; `.name = v` is not valid Lua.
+				var fieldStrs = fields.map(f -> '${getSafeIdent(f.name, false)} = ${exprImpl(f.expr)}');
 				exprDepth--;
 				if (fieldStrs.length == 0)
 					return '{}';
@@ -372,6 +393,24 @@ class Expressions extends SubCompiler
 					case _:
 				};
 				exprDepth++;
+
+				var colonObj = reservedColonCallObject(e);
+				if (colonObj != null)
+				{
+					var objCode = exprImpl(colonObj);
+					var fieldCode = getSafeIdent(switch (e.expr)
+					{
+						case TField(_, FInstance(_, _, cf) | FAnon(cf)): cf.get().name;
+						case _: throw "unreachable";
+					}, true);
+					var args = compileCallArgs(e, el, arg -> exprImpl(arg));
+					exprDepth--;
+
+					if (colonObj.expr.match(TLocal(_) | TConst(TThis) | TTypeExpr(_)))
+						return '$objCode$fieldCode(${[objCode].concat(args).join(", ")})';
+					return '(function(o, ...) return o$fieldCode(o, ...) end)($objCode${args.length > 0 ? ", " + args.join(", ") : ""})';
+				}
+
 				var field = exprImpl(e);
 
 				var isSuperCall:Bool = field.startsWith("__super__");
@@ -732,6 +771,28 @@ class Expressions extends SubCompiler
 	inline function compileVarName(name:String, expr:Null<TypedExpr> = null, field:Null<ClassField> = null):String
 	{
 		return main.compileVarName(name, expr, field);
+	}
+
+	function safeFieldAccess(fname:String, accessor:String):String
+	{
+		if (accessor == ":")
+			return needsStringLookup(fname) ? getSafeIdent(fname, true) : ':$fname';
+		return getSafeIdent(fname, true);
+	}
+
+	function reservedColonCallObject(callee:TypedExpr):Null<TypedExpr>
+	{
+		return switch (callee.expr)
+		{
+			case TField(obj, FInstance(_, _, cf) | FAnon(cf)):
+				final field = cf.get();
+				final isColon = field.kind.match(FMethod(_)) && !obj.expr.match(TConst(TSuper)) && !field.meta.has(":luaDotMethod");
+				if (isColon
+					&& needsStringLookup(field.name)
+					&& main.compileNativeVariableCodeMetaWithAccessor(callee, field.name, ":") == null) obj; else null;
+			case _:
+				null;
+		}
 	}
 
 	private var _lastRetExpr:Null<TypedExpr> = null;
