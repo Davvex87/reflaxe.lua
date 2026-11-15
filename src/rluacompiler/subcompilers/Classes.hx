@@ -69,18 +69,6 @@ class Classes extends SubCompiler
 				output += 'end\n';
 			}
 
-			for (varf in varFields)
-			{
-				if (!varf.isStatic)
-					continue;
-
-				var expr = varf.expr;
-				if (expr == null)
-					continue;
-
-				output += '${varf.classType.name}.${main.compileVarName(varf.field.name)} = nil\n';
-			}
-
 			for (func in funcFields)
 			{
 				var r = main.fieldsSubCompiler.compileFuncImpl(func);
@@ -88,6 +76,7 @@ class Classes extends SubCompiler
 					output += r;
 			}
 
+			var staticOutput = "";
 			var inlinesStatics:Array<ClassVarData> = [];
 			for (varf in varFields)
 			{
@@ -99,21 +88,31 @@ class Classes extends SubCompiler
 					continue;
 
 				if (varf.canBeInlined)
-					output += main.fieldsSubCompiler.compileStaticImpl(varf);
+					staticOutput += main.fieldsSubCompiler.compileStaticImpl(varf);
 				else
+				{
+					staticOutput += '${varf.classType.name}${main.expressionsSubCompiler.getSafeIdent(varf.field.name, true)} = nil\n';
 					inlinesStatics.push(varf);
+				}
 			}
 
 			if (inlinesStatics.length > 0)
 			{
-				output += "\ndo\n";
+				staticOutput += "\ndo\n";
 				for (varf in inlinesStatics)
 				{
 					var r = main.expressionsSubCompiler.compileExpressionImpl(varf.expr, 0);
 					if (r != null)
-						output += '\t' + StringTools.replace(r, "\n", "\n\t") + '\n';
+						staticOutput += '\t' + StringTools.replace(r, "\n", "\n\t") + '\n';
 				}
-				output += 'end\n';
+				staticOutput += 'end\n';
+			}
+
+			if (staticOutput.length > 0)
+			{
+				if (!main.staticInitCode.exists(classType.module))
+					main.staticInitCode.set(classType.module, []);
+				main.staticInitCode.get(classType.module).push(staticOutput);
 			}
 		}
 

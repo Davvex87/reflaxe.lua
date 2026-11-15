@@ -45,6 +45,8 @@ class Compiler extends DirectToStringCompiler
 	public var customImports:Map<String, Array<BaseType>> = new Map<String, Array<BaseType>>();
 	public var topLevelCode:Map<String, Array<String>> = new Map<String, Array<String>>();
 
+	public var staticInitCode:Map<String, Array<String>> = new Map<String, Array<String>>();
+
 	// public var importWrapperClassStr:Null<String> = null;
 	public var runtimeConfig:RuntimeConfig;
 
@@ -352,6 +354,9 @@ class Compiler extends DirectToStringCompiler
 			}
 
 			final finalOutputList = head.concat(outputList);
+
+			for (code in staticInitCode.get(moduleId) ?? [])
+				finalOutputList.push(code);
 
 			for (code in topLevelCode.get(moduleId) ?? [])
 			{
