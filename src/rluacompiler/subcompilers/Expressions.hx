@@ -320,7 +320,13 @@ class Expressions extends SubCompiler
 					case FDynamic(s):
 						finalV = '${exprImpl(e)}${getSafeIdent(s, true)}';
 					case FClosure(c, cf):
-						finalV = '${exprImpl(e)}${getSafeIdent(cf.get().name, true)}';
+						var field = cf.get();
+						var fieldCode = getSafeIdent(field.name, true);
+						if (!field.kind.match(FMethod(_)) || field.meta.has(":luaDotMethod"))
+							finalV = '${exprImpl(e)}$fieldCode';
+						else if (e.expr.match(TConst(TThis)))
+							finalV = 'function(...) return self$fieldCode(self, ...) end';
+						finalV = '(function(o) return function(...) return o$fieldCode(o, ...) end end)(${exprImpl(e)})';
 					case FEnum(en, ef):
 						finalV = '${en.get().extractName()}${getSafeIdent(ef.name, true)}';
 				}
