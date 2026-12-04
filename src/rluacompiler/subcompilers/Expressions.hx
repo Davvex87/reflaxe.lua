@@ -899,6 +899,8 @@ class Expressions extends SubCompiler
 		{
 			case TMono(t):
 				isStringType(t.get());
+			case TType(_, _) | TLazy(_):
+				isStringType(haxe.macro.TypeTools.follow(t, true));
 			case TFun(args, ret):
 				isStringType(ret);
 			case TAbstract(t1, params):
