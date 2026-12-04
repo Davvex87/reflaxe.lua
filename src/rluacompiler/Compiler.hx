@@ -166,7 +166,7 @@ class Compiler extends DirectToStringCompiler
 
 		for (varf in varFields)
 		{
-			var e = varf.field.expr();
+			var e = varf.expr;
 			if (e != null)
 				addTypesToMod(classType.module, UsedTypeCollector.extract(e).getTypes());
 		}

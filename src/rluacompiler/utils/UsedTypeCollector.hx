@@ -75,11 +75,11 @@ class UsedTypeCollector
 				{
 					case FStatic(c, _) | FInstance(c, _, _):
 						add(c.get());
-						TypedExprTools.iter(e, iter);
+						iter(e);
 					case FEnum(en, _):
 						add(en.get());
 					default:
-						TypedExprTools.iter(e, iter);
+						iter(e);
 				}
 			case TTypeExpr(m):
 				switch m
@@ -102,11 +102,11 @@ class UsedTypeCollector
 				collectTypesFromType(tfunc.t);
 				for (arg in tfunc.args)
 					collectTypesFromType(arg.v.t);
-				TypedExprTools.iter(tfunc.expr, iter);
+				iter(tfunc.expr);
 			case TVar(tv, expr):
 				collectTypesFromType(tv.t);
 				if (expr != null)
-					TypedExprTools.iter(expr, iter);
+					iter(expr);
 			default:
 				TypedExprTools.iter(e, iter);
 		}
@@ -114,7 +114,7 @@ class UsedTypeCollector
 
 	public function collect(expr:TypedExpr):Void
 	{
-		TypedExprTools.iter(expr, iter);
+		iter(expr);
 	}
 
 	public function getTypes():Array<BaseType>
